@@ -223,7 +223,7 @@ uv run coverage report --include="paxman/core/*,paxman/capabilities/*,paxman/eng
 uv run pytest tests/property/test_grammar_stage_parity.py tests/property/test_kernel_delegation_parity.py tests/property/test_reentry_invariant.py -q
 ```
 
-All green, coverage ≥ 95.
+All green, coverage ≥ 95. The Ruff commands here match the blocking CI gate in `.github/workflows/ci.yml` (`paxman/ tests/`). Repository-root `uv run ruff check .` / `ruff format --check .` are documented pre-PR guidance, but the root-wide check currently fails on pre-existing `learnings/serve.py` (11 E501/unused imports) and is not a merge blocker for this PR.
 
 Then the acceptance sweep — self-contained, no scratch files, run it as-is. Every expected number below is the measured post-fix value from the § Measured blast radius section:
 
