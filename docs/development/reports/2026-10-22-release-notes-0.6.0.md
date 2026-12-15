@@ -55,13 +55,13 @@ Paxman 0.6.0 adds **ten new canonicalization capabilities** — CreditCard, DOI,
 
 ## Deprecated / Removed
 
-Nothing deprecated or removed in 0.6.0.
+No capability was removed in 0.6.0. The `element` registry name was replaced by `chemical_element` in the `Element` → `ChemicalElement` rename; callers using that registry name or the CLI command must switch to `chemical_element`.
 
 ---
 
 ## Security
 
-No security advisories, credential-handling changes or authentication-surface changes in this release. The new capabilities are pure parsers over public specifications and hold no state and no network access. One handling note worth repeating from the CreditCard guide: masked, truncated and token-domain strings are **never** recognised as PANs, so a value that has been through a PCI redaction step will not be re-identified.
+No security advisories, credential-handling changes or authentication-surface changes in this release. The new capabilities are pure parsers over public specifications and hold no state and no network access. One handling note worth repeating from the CreditCard guide: masked, truncated and token-domain strings are **not** recognised as PANs unless their visible digits form a Luhn-valid run of 12–19 digits. With the default contract, such a run is emitted as a CreditCard mention — `scan("100000000008****")` emits a mention with the digits `100000000008` — so a value that has been through a PCI redaction step can still be mentioned when enough valid digits remain. Enable `include_brand_validation` to additionally require a brand-prefix match.
 
 ---
 
@@ -91,7 +91,7 @@ paxman chemical_element "Fe"
 paxman scan -c chemical_element "Fe"
 ```
 
-Ten capabilities were **added**, which is additive: no existing registry name, contract keyword, output format or canonical value was removed or altered. The `output_format` restructure described under **Changed** is also non-breaking — it changes *when* the format is applied, not what any format renders.
+Ten capabilities were **added**, which is additive: no contract keyword, output format or canonical value was removed or altered. The `element` registry name was replaced by `chemical_element` in the breaking rename — update references to the old name. The `output_format` restructure described under **Changed** is also non-breaking — it changes *when* the format is applied, not what any format renders.
 
 `docs/user/migration.md` carries the full upgrade guide, including an "Unreleased — toward 0.6.0 (minor)" section covering each new capability.
 
@@ -130,8 +130,8 @@ Python 3.11, 3.12 and 3.13 are supported. The package has **no runtime dependenc
 
 - **The Country capability over-claims on ordinary English words.** The alpha-2 and alpha-3 lanes recognise any 2- or 3-letter token with a word boundary, and some of those tokens are ISO 3166-1 codes: `and` → AD (Andorra), `can` → CA (Canada), `are` → AE (UAE), `per` → PE (Peru), `car` → CF, `mar` → MA, `ago` → AO, plus the two-letter `as at be by cd co de do et id in is it la me my no pm re so st to` among others. `paxman.scan()` over ordinary prose therefore reports some of these as country mentions. Set `suppress_common_words=True` on the Country contract to suppress them (the whole-input exemption keeps a bare `and`/`can` recognised). This behaviour is pre-existing and unchanged by 0.6.0.
   > **In flight — PR1.** The grammar narrowing that removes this overclaim is scheduled for this release cycle (see the readiness plan, PR1). **On merge, delete this bullet and add a "Changed" entry with the migration note.**
-- **Country's numeric lane claims bare two-digit runs** (`01`, `15`, `50`) as ISO 3166-1 numeric codes.
-- **Hyphen-separated and other deferred spellings are not recognised** in the new capabilities. UNSPSC, ISIN, LEI, CreditCard and GTIN all reject hyphen-grouped or dotted-grouped spellings; the documented extension path is a community grammar registered through `extra_grammars`. UPC-E 6-digit symbols, shortDOI, DOI proxy URN-colon forms and comet/satellite minor-planet designations are likewise out of scope for v1.
+- **Country's numeric lane claims bare two-digit runs** (`50` → BD) as ISO 3166-1 numeric codes; other two-digit runs such as `01` and `15` resolve `MISSING`.
+- **Some hyphen-separated and other deferred spellings are not recognised** in the new capabilities. UNSPSC, ISIN and LEI reject hyphen-grouped or dotted-grouped spellings; CreditCard and GTIN accept their standard space/hyphen HRI groupings (e.g. `4716-2210-5188-5662` and `590-1234-12345-7`). The documented extension path for other groupings is a community grammar registered through `extra_grammars`. UPC-E 6-digit symbols, shortDOI, DOI proxy URN-colon forms and comet/satellite minor-planet designations are likewise out of scope for v1.
 - **Several capabilities are structure-only** — DOI, UUID and MinorPlanet carry no registry or liveness check, so a well-formed but never-allocated value still resolves as `SUCCESS`. CreditCard's brand table, GTIN's Verified-by-GS1 table and UNSPSC's codeset are snapshot-pinned; a value issued after the pinned snapshot resolves `INVALID`, not `SUCCESS`.
 - **Money's bare `$` stays `INVALID`** unless `dollar_sign_currency` is set, and only to a code that is actually one of `$`'s own candidates.
 - **Deferred to 1.0.0:** issued/live membership validation for LEI and ISIN; per-subtag engine gating for Language; the hard output-format equality invariant; broader Timezone table coverage.
@@ -144,8 +144,8 @@ Found during the 0.6.0 readiness audit. Each has a task in the readiness plan; n
 
 - **`recognition_revision` is not stable across processes.** The value is documented as a pure function of `(spec, snapshot)` and is intended as a same-snapshot diff signal, but it differs between two runs of identical code. The cause is isolated: `CombinatorMatcher.digest` hashes `repr(self.expr)`, which embeds a `frozenset`'s iteration order and the **memory address** of the `emit` callable. **Canonical values are not affected** — only the `VersionStamp` metadata and the byte-reproducibility of a serialised result. Pre-existing.
   > **In flight — PR2.** The stable-digest fix is scheduled for this release cycle (see the readiness plan, PR2). **On merge, delete this bullet and add a "Fixed" entry.**
-- **Two canonical values do not re-enter.** `canonicalize("Serbo-Croatian")` → `"sh"` and `canonicalize("Bihari")` → `"bih"`, but `canonicalize("sh")` and `canonicalize("bih")` both resolve `INVALID`. Both are ISO 639-2 collective codes that the Language name rule emits but the code rule does not accept, which breaks the ADR-0010 fixed-point guarantee for those two values.
-- **A shipped import example does not work.** `from paxman.capabilities.Country import Country` raises `ImportError`; the correct form is `from paxman.capabilities import Country`. Affected: `docs/user/api-reference.md` and `docs/user/migration.md`.
+- **Language re-entry gaps — fixed in this cycle.** Bare `sh` now resolves to `SUCCESS "sh"`, and `Serbo-Croatian` still resolves to `sh`. `Bihari` is `INVALID` under the default contract and `SUCCESS "bih"` with `include_collective=True`; `bih` likewise requires that flag, and `bh` resolves to `bh` by default and `bih` with the flag. `bu`/`yd` are `INVALID`. These were canonical values the capability refused as input, breaking ADR-0010 Property 2.
+- **A shipped import example was broken earlier in this cycle.** `from paxman.capabilities.Country import Country` raised `ImportError`; the correct form is `from paxman.capabilities import Country`. The current `docs/user/api-reference.md` and `docs/user/migration.md` already use the package-level import, so no action remains.
 - **Four guide statements are contradicted by the code:** UUID claims label-prefixed prose is `MISSING` (it resolves); Date claims datetimes are not recognised (the date part is); ISBN claims a double separator is `MISSING` (it is `INVALID`); Email claims the local part of an address is lowercased (it is not — the domain is, the local part is case-sensitive per RFC 5321).
 - **The source distribution ships non-shipping material.** The sdist currently includes `docs/development/` (120 entries), `tests/` (359), `learnings/`, `docs_site/`, `tools/`, `benchmarks/`, `.github/` and the untracked `.import_linter_cache/`. The wheel is clean and ships only the library plus `py.typed`.
 - **An intermittent e2e flake remains open** (`#154`, `test_cli_scan_default_all_json` in combined runs). It has not reproduced across ~59 green combined loops and is not attributable to any code change; it is tracked, not fixed.
