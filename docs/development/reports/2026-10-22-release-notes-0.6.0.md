@@ -69,7 +69,7 @@ No security advisories, credential-handling changes or authentication-surface ch
 
 `0.6.0` is a **pre-1.0** minor release. Under SemVer §4, anything may change before 1.0 — pin accordingly.
 
-**The only breaking change in 0.6.0 is the `Element` → `ChemicalElement` rename.**
+**The only API-level breaking change in 0.6.0 is the `Element` → `ChemicalElement` rename.** The Language capability also changes several default-contract results (`bh`, `Bihari`, `bu`, `yd`); upgraders relying on those outcomes should read the Language entry in `docs/user/migration.md`.
 
 ```python
 # before
@@ -91,7 +91,7 @@ paxman chemical_element "Fe"
 paxman scan -c chemical_element "Fe"
 ```
 
-Ten capabilities were **added**, which is additive: no contract keyword, output format or canonical value was removed or altered. The `element` registry name was replaced by `chemical_element` in the breaking rename — update references to the old name. The `output_format` restructure described under **Changed** is also non-breaking — it changes *when* the format is applied, not what any format renders.
+Ten capabilities were **added**, which is additive: no contract keyword or output format was removed or altered. Language default-contract results did change: `bh` now resolves to `bh` (was `bih`), and `Bihari`, `bu` and `yd` are now `INVALID` (were `SUCCESS`); see the Language entry in `docs/user/migration.md`. The `element` registry name was replaced by `chemical_element` in the breaking rename — update references to the old name. The `output_format` restructure described under **Changed** is also non-breaking — it changes *when* the format is applied, not what any format renders.
 
 `docs/user/migration.md` carries the full upgrade guide, including an "Unreleased — toward 0.6.0 (minor)" section covering each new capability.
 
